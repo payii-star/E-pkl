@@ -5,4 +5,5 @@ export interface Testimonial {
     position: string;
     message: string;
     photo?: string;
+    rating?: number;
 }

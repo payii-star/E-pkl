@@ -36,6 +36,22 @@ const columns = [
         header: "Testimoni",
     }),
 
+    column.accessor("rating", {
+        header: "Rating",
+
+        cell: (cell) => {
+            const n = Math.min(5, Math.max(1, Number(cell.getValue()) || 5));
+            return h(
+                "span",
+                { style: "white-space:nowrap;font-size:1.1rem;letter-spacing:1px;" },
+                [
+                    h("span", { style: "color:#fbbf24" }, "★".repeat(n)),
+                    h("span", { style: "color:#d1d5db" }, "★".repeat(5 - n)),
+                ]
+            );
+        },
+    }),
+
     column.accessor("uuid", {
         header: "Aksi",
 
