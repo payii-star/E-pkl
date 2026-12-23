@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Attendance;
 use App\Models\Task;
 use App\Models\User;
 use Carbon\Carbon;
@@ -84,6 +85,14 @@ class TaskDeadlineSubmissionTest extends TestCase
             'status' => 'aktif',
             'tanggal_mulai' => '2025-01-01',
             'tanggal_selesai' => '2025-01-10',
+        ]);
+
+        Attendance::create([
+            'user_id' => $user->id,
+            'date' => '2025-01-01',
+            'check_in_time' => '07:55:00',
+            'check_out_time' => '16:05:00',
+            'status' => 'hadir',
         ]);
 
         $expiredTask = Task::create([

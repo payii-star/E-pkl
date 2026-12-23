@@ -173,8 +173,6 @@ trait ComputesInternAssessment
 
         $elapsedDays = $periodStart->diffInDays($effectiveDate) + 1;
 
-        $baseScore = min(100, ($elapsedDays / max(1, $totalDays)) * 100);
-
         $tasksInPeriod = $allTasks->filter(function ($t) use ($periodStart, $periodEnd, $effectiveDate) {
             $createdAt = $t->created_at ? Carbon::parse($t->created_at) : null;
 
@@ -222,12 +220,18 @@ trait ComputesInternAssessment
             }
         }
 
-        $score = max(0, min(100, $baseScore - $taskDeduction - $lateDeduction - $earlyDeduction));
+        $hasAttendance = $attendances->isNotEmpty();
+
+        // Tanpa absensi sama sekali, nilai sistem tetap 0 dan tidak bertambah
+        // seiring berjalannya hari.
+        $score = $hasAttendance
+            ? max(0, min(100, 100 - $taskDeduction - $lateDeduction - $earlyDeduction))
+            : 0;
 
         $breakdown = [
             'total_days' => $totalDays,
             'elapsed_days' => $elapsedDays,
-            'base_score' => round($baseScore, 1),
+            'has_attendance' => $hasAttendance,
             'total_tasks_in_period' => $totalTasksInPeriod,
             'weight_per_task' => round($weightPerTask, 2),
             'task_deduction' => round($taskDeduction, 1),

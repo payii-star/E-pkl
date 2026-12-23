@@ -274,8 +274,9 @@
                                             {{ row.system_score }}
                                         </span>
                                         <div v-if="row.score_breakdown" class="text-muted fs-8 mt-1">
+                                            <span v-if="!row.score_breakdown.has_attendance">Belum absen</span>
                                             <span
-                                                v-if="row.score_breakdown.task_deduction > 0 || (row.score_breakdown.late_deduction + row.score_breakdown.early_deduction) > 0"
+                                                v-else-if="row.score_breakdown.task_deduction > 0 || (row.score_breakdown.late_deduction + row.score_breakdown.early_deduction) > 0"
                                             >
                                                 <template v-if="row.score_breakdown.task_deduction > 0">
                                                     Tugas -{{ row.score_breakdown.task_deduction }}
@@ -460,13 +461,7 @@
 
                             <!-- Breakdown Nilai Sistem -->
                             <div class="row g-3 mb-5">
-                                <div class="col-6 col-md-3">
-                                    <div class="bg-light rounded p-3 text-center">
-                                        <div class="text-muted fs-8 fw-semibold mb-1">BASE (WAKTU)</div>
-                                        <div class="fw-bold fs-4 text-gray-800">{{ detail.score_breakdown.base_score }}</div>
-                                    </div>
-                                </div>
-                                <div class="col-6 col-md-3">
+                                <div class="col-6 col-md-4">
                                     <div
                                         class="rounded p-3 text-center"
                                         :class="detail.score_breakdown.task_deduction > 0 ? 'bg-light-danger' : 'bg-light'"
@@ -475,7 +470,7 @@
                                         <div class="fw-bold fs-4">-{{ detail.score_breakdown.task_deduction }}</div>
                                     </div>
                                 </div>
-                                <div class="col-6 col-md-3">
+                                <div class="col-6 col-md-4">
                                     <div
                                         class="rounded p-3 text-center"
                                         :class="
@@ -490,10 +485,13 @@
                                         </div>
                                     </div>
                                 </div>
-                                <div class="col-6 col-md-3">
+                                <div class="col-12 col-md-4">
                                     <div class="rounded p-3 text-center" :class="scoreBgClass(detail.system_score)">
                                         <div class="text-muted fs-8 fw-semibold mb-1">NILAI SISTEM</div>
                                         <div class="fw-bold fs-4">{{ detail.system_score }}</div>
+                                        <div v-if="!detail.score_breakdown.has_attendance" class="text-muted fs-8 mt-1">
+                                            Belum ada absensi (nilai 0)
+                                        </div>
                                     </div>
                                 </div>
                             </div>
@@ -768,7 +766,7 @@ interface AttendanceSummary {
 interface ScoreBreakdown {
     total_days: number
     elapsed_days: number
-    base_score: number
+    has_attendance: boolean
     total_tasks_in_period: number
     weight_per_task: number
     task_deduction: number

@@ -98,4 +98,45 @@ class AdminAssessmentRecapTest extends TestCase
             ->assertJsonPath('data.attendance_summary.late_count', 1)
             ->assertJsonPath('data.attendance_summary.early_leave_count', 1);
     }
+
+    public function test_intern_without_attendance_has_zero_score_and_does_not_increase_daily(): void
+    {
+        Role::firstOrCreate(['name' => 'hr-admin', 'guard_name' => 'api']);
+        Role::firstOrCreate(['name' => 'karyawan', 'guard_name' => 'api']);
+
+        $admin = User::create([
+            'name' => 'Admin Zero Score',
+            'email' => 'admin.zero.' . uniqid() . '@test.com',
+            'password' => bcrypt('12345678'),
+            'status' => 'aktif',
+        ]);
+        $admin->assignRole('hr-admin');
+
+        $intern = User::create([
+            'name' => 'Siswa Tanpa Absen',
+            'email' => 'siswa.zero.' . uniqid() . '@test.com',
+            'password' => bcrypt('12345678'),
+            'status' => 'aktif',
+            'tanggal_mulai' => '2025-01-01',
+            'tanggal_selesai' => '2025-01-10',
+        ]);
+        $intern->assignRole('karyawan');
+
+        $this->travelTo(Carbon::parse('2025-01-05 17:00:00'));
+
+        $response = $this->actingAs($admin)
+            ->getJson("/api/admin/assessments/{$intern->id}?date=2025-01-05");
+
+        $response->assertOk()
+            ->assertJsonPath('data.system_score', 0)
+            ->assertJsonPath('data.score_breakdown.has_attendance', false)
+            ->assertJsonMissingPath('data.score_breakdown.base_score');
+
+        $dailyHistory = $response->json('data.daily_history');
+        $this->assertCount(5, $dailyHistory);
+
+        foreach ($dailyHistory as $day) {
+            $this->assertEquals(0, $day['cumulative_score']);
+        }
+    }
 }
