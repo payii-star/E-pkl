@@ -8,15 +8,21 @@
                         <div class="text-gray-500 fs-7">{{ pendingCount }} pengajuan menunggu persetujuan</div>
                     </div>
                     <div class="card-toolbar d-flex flex-wrap gap-3 align-items-center">
-                        <button
-                            type="button"
-                            class="btn btn-sm"
-                            :class="selectionMode ? 'btn-light-danger' : 'btn-light-primary'"
-                            :disabled="!pendingIds.length || bulkUpdating"
-                            @click="toggleSelectionMode"
+                        <label
+                            class="form-check form-check-sm form-check-custom form-check-solid d-flex align-items-center gap-2 border rounded px-3 py-2 mb-0 cursor-pointer"
+                            :class="selectionMode ? 'border-primary bg-light-primary' : 'bg-light'"
                         >
-                            {{ selectionMode ? 'Batal Pilih' : 'Pilih Banyak' }}
-                        </button>
+                            <input
+                                type="checkbox"
+                                class="form-check-input border border-gray-400"
+                                :checked="selectionMode"
+                                :disabled="!pendingIds.length || bulkUpdating"
+                                @change="toggleSelectionMode"
+                            />
+                            <span class="form-check-label fw-semibold text-gray-800 fs-7">
+                                Pilih Banyak
+                            </span>
+                        </label>
                         <select class="form-select form-select-sm w-150px" v-model="period">
                             <option value="month">Bulanan</option>
                             <option value="week">Mingguan</option>
@@ -55,16 +61,16 @@
                                 <label class="form-check form-check-sm form-check-custom form-check-solid mb-0 cursor-pointer">
                                     <input
                                         type="checkbox"
-                                        class="form-check-input"
+                                        class="form-check-input border border-gray-400"
                                         :checked="isAllSelected"
                                         :disabled="!pendingIds.length || bulkUpdating"
                                         @change="toggleSelectAll"
                                     />
                                     <span class="form-check-label fw-semibold text-gray-800">
-                                        Pilih Semua ({{ pendingIds.length }})
+                                        Pilih Semua
                                     </span>
                                 </label>
-                                <span class="text-muted fs-7">{{ selectedCount }} dipilih</span>
+                                <span v-if="selectedCount > 0" class="text-muted fs-7">{{ selectedCount }} dipilih</span>
                             </div>
                             <div class="d-flex gap-2">
                                 <button
@@ -74,7 +80,7 @@
                                     @click="bulkReview('approved')"
                                 >
                                     <span v-if="bulkUpdating" class="spinner-border spinner-border-sm me-2"></span>
-                                    Setujui Terpilih ({{ selectedCount }})
+                                    Setujui Terpilih
                                 </button>
                                 <button
                                     type="button"
@@ -83,7 +89,7 @@
                                     @click="bulkReview('rejected')"
                                 >
                                     <span v-if="bulkUpdating" class="spinner-border spinner-border-sm me-2"></span>
-                                    Tolak Terpilih ({{ selectedCount }})
+                                    Tolak Terpilih
                                 </button>
                             </div>
                         </div>
@@ -94,7 +100,7 @@
                                     <th v-if="selectionMode" style="width: 42px">
                                         <input
                                             type="checkbox"
-                                            class="form-check-input"
+                                            class="form-check-input border border-gray-400"
                                             :checked="isAllSelected"
                                             :disabled="!pendingIds.length || bulkUpdating"
                                             aria-label="Pilih semua pengajuan izin"
@@ -116,7 +122,7 @@
                                         <input
                                             v-if="lr.status === 'pending'"
                                             type="checkbox"
-                                            class="form-check-input"
+                                            class="form-check-input border border-gray-400"
                                             :checked="isSelected(lr.id)"
                                             :disabled="bulkUpdating"
                                             :aria-label="`Pilih izin ${lr.user?.name ?? lr.id}`"

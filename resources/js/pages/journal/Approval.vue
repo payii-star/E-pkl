@@ -5,15 +5,21 @@
                 <h2>Approval Jurnal</h2>
             </div>
             <div v-if="activeTab === 'pending'" class="card-toolbar">
-                <button
-                    type="button"
-                    class="btn btn-sm"
-                    :class="selectionMode ? 'btn-light-danger' : 'btn-light-primary'"
-                    :disabled="!pendingIds.length || bulkProcessing"
-                    @click="toggleJournalSelectionMode"
+                <label
+                    class="form-check form-check-sm form-check-custom form-check-solid d-flex align-items-center gap-2 border rounded px-3 py-2 mb-0 cursor-pointer"
+                    :class="selectionMode ? 'border-primary bg-light-primary' : 'bg-light'"
                 >
-                    {{ selectionMode ? 'Batal Pilih' : 'Pilih Banyak' }}
-                </button>
+                    <input
+                        type="checkbox"
+                        class="form-check-input border border-gray-400"
+                        :checked="selectionMode"
+                        :disabled="!pendingIds.length || bulkProcessing"
+                        @change="toggleJournalSelectionMode"
+                    />
+                    <span class="form-check-label fw-semibold text-gray-800 fs-7">
+                        Pilih Banyak
+                    </span>
+                </label>
             </div>
         </div>
         <div class="card-body">
@@ -49,16 +55,16 @@
                         <label class="form-check form-check-sm form-check-custom form-check-solid mb-0 cursor-pointer">
                             <input
                                 type="checkbox"
-                                class="form-check-input"
+                                class="form-check-input border border-gray-400"
                                 :checked="isAllSelected"
                                 :disabled="!pendingIds.length || bulkProcessing"
                                 @change="toggleSelectAll"
                             />
                             <span class="form-check-label fw-semibold text-gray-800">
-                                Pilih Semua ({{ pendingIds.length }})
+                                Pilih Semua
                             </span>
                         </label>
-                        <span class="text-muted fs-7">{{ selectedCount }} dipilih</span>
+                        <span v-if="selectedCount > 0" class="text-muted fs-7">{{ selectedCount }} dipilih</span>
                     </div>
                     <div class="d-flex gap-2">
                         <button
@@ -68,7 +74,7 @@
                             @click="bulkApprove"
                         >
                             <span v-if="bulkProcessing && !bulkRejectOpen" class="spinner-border spinner-border-sm me-2"></span>
-                            Setujui Terpilih ({{ selectedCount }})
+                            Setujui Terpilih
                         </button>
                         <button
                             type="button"
@@ -76,35 +82,9 @@
                             :disabled="selectedCount === 0 || bulkProcessing"
                             @click="openBulkReject"
                         >
-                            Tolak Terpilih ({{ selectedCount }})
+                            Tolak Terpilih
                         </button>
                     </div>
-                </div>
-
-                <div v-if="bulkRejectOpen" class="mt-3 pt-3 border-top d-flex flex-wrap gap-2 align-items-start">
-                    <textarea
-                        v-model="bulkRejectNote"
-                        class="form-control form-control-sm flex-grow-1"
-                        rows="2"
-                        placeholder="Catatan penolakan untuk semua jurnal terpilih (wajib diisi)..."
-                    ></textarea>
-                    <button
-                        type="button"
-                        class="btn btn-sm btn-danger"
-                        :disabled="!bulkRejectNote.trim() || selectedCount === 0 || bulkProcessing"
-                        @click="bulkReject"
-                    >
-                        <span v-if="bulkProcessing" class="spinner-border spinner-border-sm me-2"></span>
-                        Kirim Penolakan ({{ selectedCount }})
-                    </button>
-                    <button
-                        type="button"
-                        class="btn btn-sm btn-light"
-                        :disabled="bulkProcessing"
-                        @click="closeBulkReject"
-                    >
-                        Batal
-                    </button>
                 </div>
             </div>
 
@@ -115,7 +95,7 @@
                             <th v-if="selectionMode && activeTab === 'pending'" style="width: 42px">
                                 <input
                                     type="checkbox"
-                                    class="form-check-input"
+                                    class="form-check-input border border-gray-400"
                                     :checked="isAllSelected"
                                     :disabled="!pendingIds.length || bulkProcessing"
                                     aria-label="Pilih semua jurnal pending"
@@ -144,7 +124,7 @@
                                 <td v-if="selectionMode && activeTab === 'pending'">
                                     <input
                                         type="checkbox"
-                                        class="form-check-input"
+                                        class="form-check-input border border-gray-400"
                                         :checked="isSelected(journal.id)"
                                         :disabled="bulkProcessing"
                                         :aria-label="`Pilih jurnal ${journal.user?.name ?? journal.id}`"
@@ -248,6 +228,72 @@
                 </div>
             </div>
         </div>
+
+        <!-- Modal Alasan Penolakan Massal (Select All / Pilih Banyak) -->
+        <div v-if="bulkRejectOpen" class="modal-backdrop-custom" @click.self="closeBulkReject">
+            <div class="modal-box-custom">
+                <div class="d-flex justify-content-between align-items-center mb-4">
+                    <h3 class="mb-0">Alasan Menolak Jurnal</h3>
+                    <button
+                        type="button"
+                        class="btn btn-sm btn-icon btn-light"
+                        :disabled="bulkProcessing"
+                        @click="closeBulkReject"
+                    >
+                        ✕
+                    </button>
+                </div>
+
+                <div class="alert alert-light-danger border border-danger border-dashed p-3 mb-4">
+                    <div class="fw-semibold text-danger mb-2">
+                        {{ isAllSelected ? 'Semua jurnal yang dipilih akan ditolak' : 'Jurnal terpilih akan ditolak' }} — {{ selectedJournals.length }} jurnal
+                    </div>
+                    <div class="d-flex flex-column gap-1" style="max-height: 140px; overflow-y: auto">
+                        <div
+                            v-for="item in selectedJournals"
+                            :key="item.id"
+                            class="fs-7 text-gray-800"
+                        >
+                            • <span class="fw-semibold">{{ item.user?.name ?? '-' }}</span> — {{ formatDate(item.date) }}
+                        </div>
+                    </div>
+                </div>
+
+                <div class="mb-4">
+                    <label class="form-label required fw-semibold">Keterangan Alasan Penolakan</label>
+                    <textarea
+                        v-model="bulkRejectNote"
+                        class="form-control"
+                        rows="3"
+                        placeholder="Tuliskan alasan menolak jurnal yang dipilih..."
+                        @input="bulkRejectError = ''"
+                    ></textarea>
+                    <div v-if="bulkRejectError" class="text-danger fs-7 mt-2">
+                        {{ bulkRejectError }}
+                    </div>
+                </div>
+
+                <div class="d-flex justify-content-end gap-2">
+                    <button
+                        type="button"
+                        class="btn btn-sm btn-light"
+                        :disabled="bulkProcessing"
+                        @click="closeBulkReject"
+                    >
+                        Batal
+                    </button>
+                    <button
+                        type="button"
+                        class="btn btn-sm btn-danger"
+                        :disabled="selectedCount === 0 || bulkProcessing"
+                        @click="bulkReject"
+                    >
+                        <span v-if="bulkProcessing" class="spinner-border spinner-border-sm me-2"></span>
+                        Kirim Penolakan
+                    </button>
+                </div>
+            </div>
+        </div>
     </div>
 </template>
 
@@ -268,9 +314,14 @@ const selected = ref<any>(null);
 const bulkProcessing = ref(false);
 const bulkRejectOpen = ref(false);
 const bulkRejectNote = ref('');
+const bulkRejectError = ref('');
 
 const pendingIds = computed(() =>
     activeTab.value === 'pending' ? journals.value.map((j) => j.id) : []
+);
+
+const selectedJournals = computed(() =>
+    journals.value.filter((j) => selectedIds.value.includes(j.id))
 );
 
 const {
@@ -319,11 +370,14 @@ const toggleJournalSelectionMode = () => {
 const openBulkReject = () => {
     bulkRejectOpen.value = true;
     bulkRejectNote.value = '';
+    bulkRejectError.value = '';
 };
 
 const closeBulkReject = () => {
+    if (bulkProcessing.value) return;
     bulkRejectOpen.value = false;
     bulkRejectNote.value = '';
+    bulkRejectError.value = '';
 };
 
 const bulkApprove = async () => {
@@ -345,22 +399,28 @@ const bulkApprove = async () => {
 };
 
 const bulkReject = async () => {
-    if (!selectedIds.value.length || !bulkRejectNote.value.trim() || bulkProcessing.value) return;
+    if (!selectedIds.value.length || bulkProcessing.value) return;
+    if (!bulkRejectNote.value.trim()) {
+        bulkRejectError.value = 'Keterangan alasan penolakan wajib diisi.';
+        return;
+    }
     bulkProcessing.value = true;
     errorMessage.value = '';
+    bulkRejectError.value = '';
     try {
         const idsToProcess = [...selectedIds.value];
         const { data } = await ApiService.post('/journals/bulk-reject', {
             ids: idsToProcess,
-            catatan_approval: bulkRejectNote.value,
+            catatan_approval: bulkRejectNote.value.trim(),
         });
         const rejectedIds = new Set((data.data ?? []).map((j: any) => j.id));
         journals.value = journals.value.filter((j) => !rejectedIds.has(j.id));
         toast.success(data.message ?? 'Jurnal terpilih berhasil ditolak.');
+        bulkProcessing.value = false;
         closeBulkReject();
         exitSelectionMode();
     } catch (e: any) {
-        errorMessage.value = e?.response?.data?.message ?? 'Gagal menolak jurnal terpilih.';
+        bulkRejectError.value = e?.response?.data?.message ?? 'Gagal menolak jurnal terpilih.';
     } finally {
         bulkProcessing.value = false;
     }
