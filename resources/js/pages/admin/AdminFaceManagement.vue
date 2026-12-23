@@ -127,6 +127,12 @@
                                 class="rounded" style="width:120px;height:120px;object-fit:cover;border:2px solid #e4e6ef;" />
                         </div>
 
+                        <!-- Pesan -->
+                        <div v-if="registerMsg && !cameraOpen" class="alert py-3 fs-7 mb-4"
+                            :class="registerMsgType === 'err' ? 'alert-danger' : 'alert-success'">
+                            {{ registerMsg }}
+                        </div>
+
                         <!-- Loading model -->
                         <div v-if="modelLoading" class="text-center py-6">
                             <div class="spinner-border text-primary mb-3"></div>
@@ -252,7 +258,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
+import { ref, computed, onMounted, onUnmounted, watch, nextTick } from 'vue'
 import * as faceapi from 'face-api.js'
 import axios from '@/libs/axios'
 import { useAuthStore } from '@/stores/auth'
@@ -322,17 +328,15 @@ async function loadInterns() {
 
 // ─── Select intern ────────────────────────────────────────────────────────────
 async function selectIntern(intern: any) {
-    selected.value      = intern
-    registerMsg.value   = ''
+    selected.value         = intern
+    registerMsg.value      = ''
     impersonateToken.value = ''
-    _lastDescriptor     = null
-    _lastPhoto          = null
-    camStatus.value     = 'idle'
+    _lastDescriptor        = null
+    _lastPhoto             = null
+    camStatus.value        = 'idle'
 
-    // Start camera & load models
-    stopCamera()
+    closeCamera()
     await loadModels()
-    await startCamera()
 }
 
 // ─── Face API Models ──────────────────────────────────────────────────────────
@@ -359,11 +363,25 @@ async function loadModels() {
 
 // ─── Camera ───────────────────────────────────────────────────────────────────
 async function startCamera() {
+    if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
+        registerMsg.value =
+            'Browser memblokir akses kamera di alamat HTTP biasa (' +
+            window.location.origin +
+            '). Gunakan HTTPS atau buka lewat http://localhost / http://127.0.0.1.'
+        registerMsgType.value = 'err'
+        cameraOpen.value = false
+        return
+    }
+
     try {
         _stream = await navigator.mediaDevices.getUserMedia({
             video: { width: 480, height: 360, facingMode: 'user' }
         })
-        if (!videoEl.value) return
+        if (!videoEl.value) {
+            stopCamera()
+            cameraOpen.value = false
+            return
+        }
         videoEl.value.srcObject = _stream
         await new Promise(res => {
             videoEl.value!.onloadedmetadata = () => res(null)
@@ -373,6 +391,8 @@ async function startCamera() {
         camStatus.value = 'detecting'
         startDetectLoop()
     } catch (e: any) {
+        stopCamera()
+        cameraOpen.value      = false
         registerMsg.value     = 'Gagal mengakses kamera: ' + (e.message ?? e)
         registerMsgType.value = 'err'
     }
@@ -392,8 +412,9 @@ function closeCamera() {
 
 async function openCamera() {
     registerMsg.value = ''
-    cameraOpen.value = true
     await loadModels()
+    cameraOpen.value = true
+    await nextTick()
     await startCamera()
 }
 

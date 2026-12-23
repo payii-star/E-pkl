@@ -38,10 +38,12 @@ class AuthController extends Controller
             'name' => 'required|string|max:255',
             'email' => 'required|string|email|unique:users,email',
             'phone' => 'nullable|string|max:30',
-            'nim_nis' => 'required|string|min:5|max:18',
+            'nim_nis' => 'required|string|min:5|max:18|unique:users,nim_nis',
             'asal_instansi' => 'required|string|max:255',
             'password' => 'required|string|min:8',
             'password_confirmation' => 'required|same:password',
+        ], [
+            'nim_nis.unique' => 'NIS sudah digunakan oleh akun lain.',
         ]);
 
         if ($validator->fails()) {
@@ -92,7 +94,7 @@ class AuthController extends Controller
             'name' => 'required|string|max:255',
             'email' => 'required|string|email|unique:users,email',
             'phone' => 'nullable|string|max:30',
-            'nim_nis' => 'required|string|min:5|max:18',
+            'nim_nis' => 'required|string|min:5|max:18|unique:users,nim_nis',
             'asal_instansi' => 'required|string|max:255',
             'password' => 'required|string|min:8',
             'password_confirmation' => 'required|same:password',
@@ -100,6 +102,8 @@ class AuthController extends Controller
             'descriptors.*' => 'array|size:128',
             'descriptors.*.*' => 'numeric',
             'photo' => 'nullable|string',
+        ], [
+            'nim_nis.unique' => 'NIS sudah digunakan oleh akun lain.',
         ]);
 
         if ($validator->fails()) {

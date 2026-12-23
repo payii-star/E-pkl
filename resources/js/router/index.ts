@@ -44,16 +44,17 @@ const routes: Array<RouteRecordRaw> = [
                     permission: "admin-dashboard",
                 },
             },
-            {
-                path: "/admin/face/interns",
-                name: "admin-face-management",
-                component: () => import("@/pages/admin/AdminFaceManagement.vue"),
-                meta: {
-                    pageTitle: "Face Management",
-                    breadcrumbs: ["Admin", "Face"],
-                    permission: "admin-dashboard",
-                },
-            },
+            // Disembunyikan sementara karena akses kamera diblokir browser pada HTTP non-localhost
+            // {
+            //     path: "/admin/face/interns",
+            //     name: "admin-face-management",
+            //     component: () => import("@/pages/admin/AdminFaceManagement.vue"),
+            //     meta: {
+            //         pageTitle: "Face Management",
+            //         breadcrumbs: ["Admin", "Face"],
+            //         permission: "admin-dashboard",
+            //     },
+            // },
             {
                 path: "/admin/attendance/recap",
                 name: "admin-attendance-recap",
@@ -371,15 +372,16 @@ const routes: Array<RouteRecordRaw> = [
                     middleware: "guest",
                 },
             },
-            {
-                path: "/face-login",
-                name: "face-login",
-                component: () => import("@/pages/auth/face-login/Index.vue"),
-                meta: {
-                    pageTitle: "Login dengan Wajah",
-                    middleware: "guest",
-                },
-            },
+            // Disembunyikan sementara karena akses kamera diblokir browser pada HTTP non-localhost
+            // {
+            //     path: "/face-login",
+            //     name: "face-login",
+            //     component: () => import("@/pages/auth/face-login/Index.vue"),
+            //     meta: {
+            //         pageTitle: "Login dengan Wajah",
+            //         middleware: "guest",
+            //     },
+            // },
             {
                 path: "/sign-up",
                 name: "sign-up",

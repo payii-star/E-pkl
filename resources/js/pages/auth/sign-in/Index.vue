@@ -28,8 +28,8 @@
             </div>
         </div>
 
-        <!--begin::Face login link-->
-        <div class="text-center mt-4">
+        <!--begin::Face login link (disembunyikan sementara karena kamera diblokir di HTTP non-localhost)-->
+        <div class="text-center mt-4" v-if="false">
             <router-link to="/face-login" class="link-primary fw-bold">
                 Masuk dengan Wajah
             </router-link>
@@ -37,7 +37,7 @@
         <!--end::Face login link-->
 
         <!--begin::Link-->
-        <div class="text-gray-400 fw-semobold fs-4 text-center">
+        <div class="text-gray-400 fw-semobold fs-4 text-center mt-4">
             Belum punya akun?
 
             <router-link to="/sign-up" class="link-primary fw-bold">

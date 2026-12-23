@@ -6,15 +6,6 @@
 Catatan ini merangkum kendala debugging dan solusinya berdasarkan riwayat pengerjaan KyPay mobile dan backend.
 
 ## Daftar Kendala dan Solusi
-16. **Waktu kedaluwarsa QR pembayaran di aplikasi Flutter stuck di 5 menit (300 detik).**
-    Solusi: Menambahkan event `QrCountdownTick` pada `QrBloc` agar timer countdown memperbarui state setiap detik untuk seluruh jenis QR dan mengembalikan `expires_in` riil dari `QrPaymentController::status`.
-
-17. **Avatar dan nomor HP penerima pembayaran QR tidak tampil di halaman konfirmasi input PIN.**
-    Solusi: Memperbaiki URL avatar di `qr_screen.dart` agar mengarah ke `/uploads/avatars/` (bukan `/storage/`) dan menyertakan field `merchant_phone` pada response `QrPaymentController::detail`.
-
-18. **QR pembayaran yang sudah dibuat otomatis dibatalkan dan hilang ketika pengguna keluar dari halaman QR.**
-    Solusi: Menghapus pemanggilan `CancelQr` otomatis pada tombol kembali di `payment_confirm_screen.dart`, mencegah `ResetQr` di `main_screen.dart` saat state masih `QrGenerated`, serta memulihkan tampilan QR aktif beserta tombol eksplisit *Batalkan QR*.
-
 19. **Editor menampilkan error pada `tsconfig.json` karena opsi `moduleResolution: "Node"`, `baseUrl: "."`, dan properti usang `suppressExcessPropertyErrors` pada TypeScript `~4.7.4`.**
     Solusi: Memperbarui `typescript` di `package.json` ke `^5.3.3`, mengganti `moduleResolution` menjadi `"bundler"`, serta menghapus `baseUrl` dan `suppressExcessPropertyErrors` dari `tsconfig.json`.
 
