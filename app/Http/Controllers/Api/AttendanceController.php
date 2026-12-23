@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\Attendance;
 use App\Models\LeaveRequest;
+use App\Support\AttendanceLocationValidator;
 use App\Support\WorkScheduleResolver;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
@@ -68,6 +69,7 @@ class AttendanceController extends Controller
             'holiday_label' => WorkScheduleResolver::holidayLabel($now),
             'off_reason' => WorkScheduleResolver::reasonNotWorking($now, $user->id),
             'work_hours' => WorkScheduleResolver::hoursFor($now, $user->id),
+            'attendance_location' => AttendanceLocationValidator::targetLocation(),
         ]);
     }
 
@@ -91,10 +93,16 @@ class AttendanceController extends Controller
         $validator = Validator::make($request->all(), [
             'photo' => 'required|image|max:1024',
             'location' => 'nullable|string',
+            'latitude' => 'nullable|numeric|between:-90,90',
+            'longitude' => 'nullable|numeric|between:-180,180',
         ]);
 
         if ($validator->fails()) {
             return response()->json(['message' => $validator->errors()->first()], 422);
+        }
+
+        if ($locationBlocked = $this->ensureWithinAttendanceLocation($request, $coords)) {
+            return $locationBlocked;
         }
 
         $today = $this->now()->toDateString();
@@ -115,7 +123,7 @@ class AttendanceController extends Controller
             [
                 $checkInTimeColumn => now()->toTimeString(),
                 $checkInPhotoColumn => $photoPath,
-                $locationColumn => $request->location,
+                $locationColumn => $request->location ?: $coords['formatted'],
                 'status' => 'hadir',
             ]
         );
@@ -144,10 +152,17 @@ class AttendanceController extends Controller
 
         $validator = Validator::make($request->all(), [
             'photo' => 'required|string',
+            'location' => 'nullable|string',
+            'latitude' => 'nullable|numeric|between:-90,90',
+            'longitude' => 'nullable|numeric|between:-180,180',
         ]);
 
         if ($validator->fails()) {
             return response()->json(['message' => $validator->errors()->first()], 422);
+        }
+
+        if ($locationBlocked = $this->ensureWithinAttendanceLocation($request, $coords)) {
+            return $locationBlocked;
         }
 
         // Sebelumnya di sini pakai now()->toDateString() tanpa timezone,
@@ -170,7 +185,7 @@ class AttendanceController extends Controller
             [
                 $checkInTimeColumn => $this->now()->toTimeString(),
                 $checkInPhotoColumn => $photoPath,
-                'location' => $request->location,
+                'location' => $request->location ?: $coords['formatted'],
                 'status' => 'hadir',
             ]
         );
@@ -198,10 +213,16 @@ class AttendanceController extends Controller
         $validator = Validator::make($request->all(), [
             'photo' => 'required|string',
             'location' => 'nullable|string',
+            'latitude' => 'nullable|numeric|between:-90,90',
+            'longitude' => 'nullable|numeric|between:-180,180',
         ]);
 
         if ($validator->fails()) {
             return response()->json(['message' => $validator->errors()->first()], 422);
+        }
+
+        if ($locationBlocked = $this->ensureWithinAttendanceLocation($request, $coords)) {
+            return $locationBlocked;
         }
 
         $today = $this->now()->toDateString();
@@ -224,7 +245,7 @@ class AttendanceController extends Controller
         $attendance->update([
             $checkOutTimeColumn => $this->now()->toTimeString(),
             $checkOutPhotoColumn => $photoPath,
-            'location' => $request->location ?? $attendance->location,
+            'location' => $request->location ?: $coords['formatted'] ?: $attendance->location,
         ]);
 
         return response()->json(['data' => $attendance, 'message' => 'Absen pulang berhasil']);
@@ -249,10 +270,16 @@ class AttendanceController extends Controller
         $validator = Validator::make($request->all(), [
             'photo' => 'required|string',
             'location' => 'nullable|string',
+            'latitude' => 'nullable|numeric|between:-90,90',
+            'longitude' => 'nullable|numeric|between:-180,180',
         ]);
 
         if ($validator->fails()) {
             return response()->json(['message' => $validator->errors()->first()], 422);
+        }
+
+        if ($locationBlocked = $this->ensureWithinAttendanceLocation($request, $coords)) {
+            return $locationBlocked;
         }
 
         $today = $this->now()->toDateString();
@@ -275,7 +302,7 @@ class AttendanceController extends Controller
         $attendance->update([
             $checkOutTimeColumn => $this->now()->toTimeString(),
             $checkOutPhotoColumn => $photoPath,
-            'location' => $request->location ?? $attendance->location,
+            'location' => $request->location ?: $coords['formatted'] ?: $attendance->location,
         ]);
 
         return response()->json(['data' => $attendance, 'message' => 'Absen pulang berhasil'], 200);
@@ -336,6 +363,27 @@ class AttendanceController extends Controller
             ->whereDate('date', $today)
             ->where('status', 'approved')
             ->exists();
+    }
+
+    private function ensureWithinAttendanceLocation(Request $request, ?array &$coords = null): ?JsonResponse
+    {
+        $result = AttendanceLocationValidator::validateRequest($request);
+
+        if (!$result['ok']) {
+            return response()->json([
+                'message' => $result['message'],
+                'distance_meters' => $result['distance_meters'] ?? null,
+                'max_radius_meters' => $result['max_radius_meters'],
+            ], 422);
+        }
+
+        $coords = [
+            'latitude' => $result['latitude'],
+            'longitude' => $result['longitude'],
+            'formatted' => sprintf('%.7f,%.7f', $result['latitude'], $result['longitude']),
+        ];
+
+        return null;
     }
 
     private function saveBase64Photo(string $base64, int $userId): ?string

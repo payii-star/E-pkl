@@ -61,7 +61,19 @@
                             <span class="fw-semibold text-gray-700">{{ shortTime(workHours.start) }} - {{ shortTime(workHours.end) }}</span>
                         </div>
                         <div v-else class="mb-5"></div>
-                        <button class="btn btn-primary" @click="openCamera">
+                        <AttendanceLocationBanner
+                            :checking="checkingLocation"
+                            :location-error="locationError"
+                            :distance-meters="roundedDistanceMeters"
+                            :max-radius-meters="Math.round(targetLocation.max_radius_meters)"
+                            :is-within-radius="isWithinRadius"
+                            @refresh="refreshLocation()"
+                        />
+                        <button
+                            class="btn btn-primary"
+                            :disabled="checkingLocation || !isWithinRadius"
+                            @click="openCamera"
+                        >
                             <KTIcon icon-name="camera" icon-class="fs-4 me-2" />
                             Buka Kamera
                         </button>
@@ -95,7 +107,11 @@
 
                         <!-- Tombol konfirmasi / ambil ulang -->
                         <div v-else class="d-flex gap-2 mb-3">
-                            <button class="btn btn-success" :disabled="submitting" @click="submitCheckIn">
+                            <button
+                                class="btn btn-success"
+                                :disabled="submitting || checkingLocation || !isWithinRadius"
+                                @click="submitCheckIn"
+                            >
                                 <span v-if="submitting" class="spinner-border spinner-border-sm me-2"></span>
                                 <KTIcon v-else icon-name="check" icon-class="fs-4 me-2" />
                                 Konfirmasi Absen Masuk
@@ -105,6 +121,15 @@
                                 Ambil Ulang
                             </button>
                         </div>
+
+                        <AttendanceLocationBanner
+                            :checking="checkingLocation"
+                            :location-error="locationError"
+                            :distance-meters="roundedDistanceMeters"
+                            :max-radius-meters="Math.round(targetLocation.max_radius_meters)"
+                            :is-within-radius="isWithinRadius"
+                            @refresh="refreshLocation()"
+                        />
 
                         <div v-if="errMsg" class="alert alert-danger w-100 py-2 fs-7">
                             {{ errMsg }}
@@ -122,6 +147,8 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, onUnmounted } from 'vue'
 import axios from '@/libs/axios'
+import AttendanceLocationBanner from '@/components/AttendanceLocationBanner.vue'
+import { useAttendanceLocation } from '@/composables/useAttendanceLocation'
 
 // Sebagian webcam/driver (terutama di Windows) mengirim stream mentah yang SUDAH
 // ter-mirror duluan, sebelum disentuh CSS/canvas sama sekali. Kalau foto hasil
@@ -150,6 +177,17 @@ const isHoliday     = ref(false)
 const holidayLabel  = ref<string | null>(null)
 const offReason     = ref<string | null>(null)
 const workHours     = ref<{ start: string; end: string } | null>(null)
+
+const {
+    targetLocation,
+    checkingLocation,
+    locationError,
+    roundedDistanceMeters,
+    isWithinRadius,
+    setTargetLocation,
+    refreshLocation,
+    ensureValidLocation,
+} = useAttendanceLocation()
 
 let _stream: MediaStream | null = null
 
@@ -186,6 +224,7 @@ async function fetchToday() {
         holidayLabel.value = res.data.holiday_label ?? null
         offReason.value = res.data.off_reason ?? null
         workHours.value = res.data.work_hours ?? null
+        setTargetLocation(res.data.attendance_location)
     } catch (e) {
         console.error('Gagal ambil data absensi hari ini:', e)
     } finally {
@@ -251,7 +290,18 @@ async function submitCheckIn() {
     submitting.value = true
     errMsg.value = ''
     try {
-        await axios.post('/attendances/check-in-web', { photo: capturedPhoto.value })
+        const coords = await ensureValidLocation()
+        if (!coords) {
+            errMsg.value = locationError.value || 'Lokasi GPS harus berada di dalam radius absensi.'
+            return
+        }
+
+        await axios.post('/attendances/check-in-web', {
+            photo: capturedPhoto.value,
+            latitude: coords.latitude,
+            longitude: coords.longitude,
+            location: `${coords.latitude},${coords.longitude}`,
+        })
         stopCamera()
         cameraOpen.value = false
         capturedPhoto.value = null
@@ -274,6 +324,9 @@ async function submitCheckIn() {
 // ─── Lifecycle ────────────────────────────────────────────────────────────────
 onMounted(async () => {
     await fetchToday()
+    if (isWorkingDay.value && !alreadyDone.value) {
+        await refreshLocation()
+    }
 })
 
 onUnmounted(() => {
