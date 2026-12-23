@@ -95,11 +95,19 @@ trait ComputesInternAssessment
 
         $unexcusedCount = 0;
         $leaveSummary = ['sakit' => 0, 'acara_keluarga' => 0, 'tanpa_keterangan' => 0];
+        $attendanceSummary = [
+            'present_days' => 0,
+            'late_count' => 0,
+            'early_leave_count' => 0,
+            'total_late_minutes' => 0,
+            'total_early_minutes' => 0,
+        ];
 
         if ($hasPeriod) {
             $recapEnd = $periodEnd->copy()->min($date);
             $unexcusedCount = $this->countUnexcusedDays($intern, $periodStart, $recapEnd);
             $leaveSummary = $this->computeLeaveSummary($intern, $periodStart, $recapEnd, $unexcusedCount);
+            $attendanceSummary = $this->computeAttendanceSummary($intern, $periodStart, $recapEnd);
         }
 
         return [
@@ -110,6 +118,7 @@ trait ComputesInternAssessment
             ] : null,
             'has_period' => $hasPeriod,
             'attendance' => $attendanceInfo,
+            'attendance_summary' => $attendanceSummary,
             'task_summary' => $taskSummary,
             'task_list' => $taskList,
             'unexcused_count' => $unexcusedCount,
@@ -290,6 +299,55 @@ trait ComputesInternAssessment
             'sakit' => $approved->where('reason_type', 'sakit')->count(),
             'acara_keluarga' => $approved->where('reason_type', 'acara_keluarga')->count(),
             'tanpa_keterangan' => $unexcusedCount,
+        ];
+    }
+
+    /**
+     * Rekap kehadiran selama periode magang (jumlah hadir, telat, pulang cepat,
+     * serta akumulasi menit keterlambatan/pulang cepat).
+     */
+    protected function computeAttendanceSummary(User $intern, Carbon $start, Carbon $end): array
+    {
+        $empty = [
+            'present_days' => 0,
+            'late_count' => 0,
+            'early_leave_count' => 0,
+            'total_late_minutes' => 0,
+            'total_early_minutes' => 0,
+        ];
+
+        $cappedEnd = $end->copy()->min(now()->endOfDay());
+        if ($start->gt($cappedEnd)) {
+            return $empty;
+        }
+
+        $attendances = Attendance::where('user_id', $intern->id)
+            ->whereBetween('date', [$start->toDateString(), $cappedEnd->toDateString()])
+            ->get();
+
+        $lateCount = 0;
+        $earlyLeaveCount = 0;
+        $totalLateMinutes = 0;
+        $totalEarlyMinutes = 0;
+
+        foreach ($attendances as $att) {
+            $info = $this->buildAttendanceInfo($att, $intern);
+            if ($info['is_late']) {
+                $lateCount++;
+                $totalLateMinutes += $info['late_minutes'];
+            }
+            if ($info['is_early_leave']) {
+                $earlyLeaveCount++;
+                $totalEarlyMinutes += $info['early_minutes'];
+            }
+        }
+
+        return [
+            'present_days' => $attendances->count(),
+            'late_count' => $lateCount,
+            'early_leave_count' => $earlyLeaveCount,
+            'total_late_minutes' => $totalLateMinutes,
+            'total_early_minutes' => $totalEarlyMinutes,
         ];
     }
 
