@@ -92,16 +92,7 @@
                 <table class="table table-row-bordered align-middle">
                     <thead>
                         <tr>
-                            <th v-if="selectionMode && activeTab === 'pending'" style="width: 42px">
-                                <input
-                                    type="checkbox"
-                                    class="form-check-input border border-gray-400"
-                                    :checked="isAllSelected"
-                                    :disabled="!pendingIds.length || bulkProcessing"
-                                    aria-label="Pilih semua jurnal pending"
-                                    @change="toggleSelectAll"
-                                />
-                            </th>
+                            <th v-if="selectionMode && activeTab === 'pending'" style="width: 42px"></th>
                             <th class="text-nowrap">Nama Karyawan</th>
                             <th class="text-nowrap">Tanggal</th>
                             <th class="text-nowrap">Ringkasan</th>
@@ -112,10 +103,10 @@
                     </thead>
                     <tbody>
                         <tr v-if="loading">
-                            <td colspan="7" class="text-center text-gray-500">Memuat data...</td>
+                            <td :colspan="activeTab === 'history' ? 6 : (selectionMode ? 5 : 4)" class="text-center text-gray-500">Memuat data...</td>
                         </tr>
                         <tr v-else-if="!journals.length">
-                            <td colspan="7" class="text-center text-gray-500">
+                            <td :colspan="activeTab === 'history' ? 6 : (selectionMode ? 5 : 4)" class="text-center text-gray-500">
                                 {{ activeTab === 'pending' ? 'Tidak ada jurnal yang menunggu approval' : 'Belum ada riwayat approval' }}
                             </td>
                         </tr>

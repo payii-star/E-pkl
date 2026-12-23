@@ -97,16 +97,7 @@
                         <table class="table table-row-bordered align-middle">
                             <thead>
                                 <tr class="text-muted fw-bold fs-7 text-uppercase">
-                                    <th v-if="selectionMode" style="width: 42px">
-                                        <input
-                                            type="checkbox"
-                                            class="form-check-input border border-gray-400"
-                                            :checked="isAllSelected"
-                                            :disabled="!pendingIds.length || bulkUpdating"
-                                            aria-label="Pilih semua pengajuan izin"
-                                            @change="toggleSelectAll"
-                                        />
-                                    </th>
+                                    <th v-if="selectionMode" style="width: 42px"></th>
                                     <th>Intern</th>
                                     <th>Tanggal</th>
                                     <th>Alasan</th>
