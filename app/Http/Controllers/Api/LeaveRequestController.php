@@ -7,6 +7,7 @@ use App\Models\Attendance;
 use App\Models\LeaveRequest;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Validator;
 
@@ -176,13 +177,68 @@ class LeaveRequestController extends Controller
             return response()->json(['message' => $validator->errors()->first()], 422);
         }
 
+        $this->applyStatusUpdate($leaveRequest, $request->status, $request->user()->id);
+
+        return response()->json([
+            'data' => $leaveRequest->load('user:id,name,email', 'reviewer:id,name'),
+            'message' => $request->status === 'approved' ? 'Izin disetujui' : 'Izin ditolak',
+        ]);
+    }
+
+    // PATCH /admin/leave-requests/bulk-status -> hr-admin approve/reject banyak izin sekaligus
+    public function bulkUpdateStatus(Request $request)
+    {
+        $validator = Validator::make($request->all(), [
+            'ids' => 'required|array|min:1',
+            'ids.*' => 'integer|exists:leave_requests,id',
+            'status' => 'required|in:approved,rejected',
+        ]);
+
+        if ($validator->fails()) {
+            return response()->json(['message' => $validator->errors()->first()], 422);
+        }
+
+        $ids = array_values(array_unique(array_map('intval', $request->ids)));
+        $status = $request->status;
+        $reviewerId = $request->user()->id;
+
+        $pendingRequests = LeaveRequest::whereIn('id', $ids)
+            ->where('status', 'pending')
+            ->get();
+
+        if ($pendingRequests->isEmpty()) {
+            return response()->json([
+                'message' => 'Tidak ada pengajuan izin berstatus menunggu yang dipilih.',
+            ], 422);
+        }
+
+        $updated = DB::transaction(function () use ($pendingRequests, $status, $reviewerId) {
+            return $pendingRequests->map(function (LeaveRequest $leaveRequest) use ($status, $reviewerId) {
+                return $this->applyStatusUpdate($leaveRequest, $status, $reviewerId)
+                    ->load('user:id,name,email', 'reviewer:id,name');
+            });
+        });
+
+        $count = $updated->count();
+
+        return response()->json([
+            'data' => $updated->values(),
+            'processed_count' => $count,
+            'message' => $status === 'approved'
+                ? "{$count} pengajuan izin berhasil disetujui"
+                : "{$count} pengajuan izin berhasil ditolak",
+        ]);
+    }
+
+    private function applyStatusUpdate(LeaveRequest $leaveRequest, string $status, int $reviewerId): LeaveRequest
+    {
         $leaveRequest->update([
-            'status' => $request->status,
-            'reviewed_by' => $request->user()->id,
+            'status' => $status,
+            'reviewed_by' => $reviewerId,
             'reviewed_at' => now(),
         ]);
 
-        if ($request->status === 'approved') {
+        if ($status === 'approved') {
             $today = now()->setTimezone(config('app.timezone', 'Asia/Jakarta'))->toDateString();
             $dateColumn = Attendance::dateColumn();
             $checkInTimeColumn = Attendance::checkInTimeColumn();
@@ -201,10 +257,7 @@ class LeaveRequestController extends Controller
             }
         }
 
-        return response()->json([
-            'data' => $leaveRequest->load('user:id,name,email', 'reviewer:id,name'),
-            'message' => $request->status === 'approved' ? 'Izin disetujui' : 'Izin ditolak',
-        ]);
+        return $leaveRequest;
     }
 
     /**

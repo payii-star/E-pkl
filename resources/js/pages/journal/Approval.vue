@@ -4,6 +4,17 @@
             <div class="card-title">
                 <h2>Approval Jurnal</h2>
             </div>
+            <div v-if="activeTab === 'pending'" class="card-toolbar">
+                <button
+                    type="button"
+                    class="btn btn-sm"
+                    :class="selectionMode ? 'btn-light-danger' : 'btn-light-primary'"
+                    :disabled="!pendingIds.length || bulkProcessing"
+                    @click="toggleJournalSelectionMode"
+                >
+                    {{ selectionMode ? 'Batal Pilih' : 'Pilih Banyak' }}
+                </button>
+            </div>
         </div>
         <div class="card-body">
             <!--begin::Tabs (tombol solid, bukan nav-tabs default)-->
@@ -29,10 +40,88 @@
 
             <div v-if="errorMessage" class="alert alert-danger">{{ errorMessage }}</div>
 
+            <div
+                v-if="selectionMode && activeTab === 'pending'"
+                class="p-3 mb-4 rounded bg-light-primary"
+            >
+                <div class="d-flex flex-wrap align-items-center justify-content-between gap-3">
+                    <div class="d-flex align-items-center gap-3">
+                        <label class="form-check form-check-sm form-check-custom form-check-solid mb-0 cursor-pointer">
+                            <input
+                                type="checkbox"
+                                class="form-check-input"
+                                :checked="isAllSelected"
+                                :disabled="!pendingIds.length || bulkProcessing"
+                                @change="toggleSelectAll"
+                            />
+                            <span class="form-check-label fw-semibold text-gray-800">
+                                Pilih Semua ({{ pendingIds.length }})
+                            </span>
+                        </label>
+                        <span class="text-muted fs-7">{{ selectedCount }} dipilih</span>
+                    </div>
+                    <div class="d-flex gap-2">
+                        <button
+                            type="button"
+                            class="btn btn-sm btn-success"
+                            :disabled="selectedCount === 0 || bulkProcessing"
+                            @click="bulkApprove"
+                        >
+                            <span v-if="bulkProcessing && !bulkRejectOpen" class="spinner-border spinner-border-sm me-2"></span>
+                            Setujui Terpilih ({{ selectedCount }})
+                        </button>
+                        <button
+                            type="button"
+                            class="btn btn-sm btn-danger"
+                            :disabled="selectedCount === 0 || bulkProcessing"
+                            @click="openBulkReject"
+                        >
+                            Tolak Terpilih ({{ selectedCount }})
+                        </button>
+                    </div>
+                </div>
+
+                <div v-if="bulkRejectOpen" class="mt-3 pt-3 border-top d-flex flex-wrap gap-2 align-items-start">
+                    <textarea
+                        v-model="bulkRejectNote"
+                        class="form-control form-control-sm flex-grow-1"
+                        rows="2"
+                        placeholder="Catatan penolakan untuk semua jurnal terpilih (wajib diisi)..."
+                    ></textarea>
+                    <button
+                        type="button"
+                        class="btn btn-sm btn-danger"
+                        :disabled="!bulkRejectNote.trim() || selectedCount === 0 || bulkProcessing"
+                        @click="bulkReject"
+                    >
+                        <span v-if="bulkProcessing" class="spinner-border spinner-border-sm me-2"></span>
+                        Kirim Penolakan ({{ selectedCount }})
+                    </button>
+                    <button
+                        type="button"
+                        class="btn btn-sm btn-light"
+                        :disabled="bulkProcessing"
+                        @click="closeBulkReject"
+                    >
+                        Batal
+                    </button>
+                </div>
+            </div>
+
             <div class="table-responsive">
                 <table class="table table-row-bordered align-middle">
                     <thead>
                         <tr>
+                            <th v-if="selectionMode && activeTab === 'pending'" style="width: 42px">
+                                <input
+                                    type="checkbox"
+                                    class="form-check-input"
+                                    :checked="isAllSelected"
+                                    :disabled="!pendingIds.length || bulkProcessing"
+                                    aria-label="Pilih semua jurnal pending"
+                                    @change="toggleSelectAll"
+                                />
+                            </th>
                             <th class="text-nowrap">Nama Karyawan</th>
                             <th class="text-nowrap">Tanggal</th>
                             <th class="text-nowrap">Ringkasan</th>
@@ -43,15 +132,25 @@
                     </thead>
                     <tbody>
                         <tr v-if="loading">
-                            <td colspan="6" class="text-center text-gray-500">Memuat data...</td>
+                            <td colspan="7" class="text-center text-gray-500">Memuat data...</td>
                         </tr>
                         <tr v-else-if="!journals.length">
-                            <td colspan="6" class="text-center text-gray-500">
+                            <td colspan="7" class="text-center text-gray-500">
                                 {{ activeTab === 'pending' ? 'Tidak ada jurnal yang menunggu approval' : 'Belum ada riwayat approval' }}
                             </td>
                         </tr>
                         <template v-for="journal in journals" :key="journal.id">
                             <tr>
+                                <td v-if="selectionMode && activeTab === 'pending'">
+                                    <input
+                                        type="checkbox"
+                                        class="form-check-input"
+                                        :checked="isSelected(journal.id)"
+                                        :disabled="bulkProcessing"
+                                        :aria-label="`Pilih jurnal ${journal.user?.name ?? journal.id}`"
+                                        @change="toggleItem(journal.id)"
+                                    />
+                                </td>
                                 <td class="text-nowrap">{{ journal.user?.name }}</td>
                                 <td class="text-nowrap">{{ formatDate(journal.date) }}</td>
                                 <td style="min-width: 220px">
@@ -153,8 +252,10 @@
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted } from 'vue';
+import { ref, computed, onMounted } from 'vue';
 import ApiService from '@/core/services/ApiService';
+import { toast } from 'vue3-toastify';
+import { useBulkSelection } from '@/composables/useBulkSelection';
 
 const activeTab = ref<'pending' | 'history'>('pending');
 const journals = ref<any[]>([]);
@@ -164,6 +265,25 @@ const processingId = ref<number | null>(null);
 const rejectingId = ref<number | null>(null);
 const rejectNote = ref('');
 const selected = ref<any>(null);
+const bulkProcessing = ref(false);
+const bulkRejectOpen = ref(false);
+const bulkRejectNote = ref('');
+
+const pendingIds = computed(() =>
+    activeTab.value === 'pending' ? journals.value.map((j) => j.id) : []
+);
+
+const {
+    selectionMode,
+    selectedIds,
+    selectedCount,
+    isAllSelected,
+    isSelected,
+    toggleItem,
+    toggleSelectAll,
+    toggleSelectionMode,
+    exitSelectionMode,
+} = useBulkSelection(pendingIds);
 
 const truncate = (text: string, len = 15) =>
     text && text.length > len ? text.slice(0, len) + '.........' : text;
@@ -184,7 +304,66 @@ const fetchData = async () => {
 
 const switchTab = (tab: 'pending' | 'history') => {
     activeTab.value = tab;
+    exitSelectionMode();
+    bulkRejectOpen.value = false;
+    bulkRejectNote.value = '';
     fetchData();
+};
+
+const toggleJournalSelectionMode = () => {
+    toggleSelectionMode();
+    bulkRejectOpen.value = false;
+    bulkRejectNote.value = '';
+};
+
+const openBulkReject = () => {
+    bulkRejectOpen.value = true;
+    bulkRejectNote.value = '';
+};
+
+const closeBulkReject = () => {
+    bulkRejectOpen.value = false;
+    bulkRejectNote.value = '';
+};
+
+const bulkApprove = async () => {
+    if (!selectedIds.value.length || bulkProcessing.value) return;
+    bulkProcessing.value = true;
+    errorMessage.value = '';
+    try {
+        const idsToProcess = [...selectedIds.value];
+        const { data } = await ApiService.post('/journals/bulk-approve', { ids: idsToProcess });
+        const approvedIds = new Set((data.data ?? []).map((j: any) => j.id));
+        journals.value = journals.value.filter((j) => !approvedIds.has(j.id));
+        toast.success(data.message ?? 'Jurnal terpilih berhasil disetujui.');
+        exitSelectionMode();
+    } catch (e: any) {
+        errorMessage.value = e?.response?.data?.message ?? 'Gagal menyetujui jurnal terpilih.';
+    } finally {
+        bulkProcessing.value = false;
+    }
+};
+
+const bulkReject = async () => {
+    if (!selectedIds.value.length || !bulkRejectNote.value.trim() || bulkProcessing.value) return;
+    bulkProcessing.value = true;
+    errorMessage.value = '';
+    try {
+        const idsToProcess = [...selectedIds.value];
+        const { data } = await ApiService.post('/journals/bulk-reject', {
+            ids: idsToProcess,
+            catatan_approval: bulkRejectNote.value,
+        });
+        const rejectedIds = new Set((data.data ?? []).map((j: any) => j.id));
+        journals.value = journals.value.filter((j) => !rejectedIds.has(j.id));
+        toast.success(data.message ?? 'Jurnal terpilih berhasil ditolak.');
+        closeBulkReject();
+        exitSelectionMode();
+    } catch (e: any) {
+        errorMessage.value = e?.response?.data?.message ?? 'Gagal menolak jurnal terpilih.';
+    } finally {
+        bulkProcessing.value = false;
+    }
 };
 
 const formatDate = (d: string) =>

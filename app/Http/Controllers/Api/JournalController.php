@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\Journal;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 
 class JournalController extends Controller
@@ -355,6 +356,97 @@ class JournalController extends Controller
         return response()->json([
             'message' => 'Jurnal ditolak.',
             'data' => $journal->fresh(),
+        ]);
+    }
+
+    /**
+     * POST /api/journals/bulk-approve
+     */
+    public function bulkApprove(Request $request)
+    {
+        $validator = Validator::make($request->all(), [
+            'ids' => 'required|array|min:1',
+            'ids.*' => 'integer|exists:journals,id',
+        ]);
+
+        if ($validator->fails()) {
+            return response()->json([
+                'message' => $validator->errors()->first(),
+            ], 422);
+        }
+
+        return $this->processBulkDecision($request, $request->ids, 'approved');
+    }
+
+    /**
+     * POST /api/journals/bulk-reject
+     */
+    public function bulkReject(Request $request)
+    {
+        $validator = Validator::make($request->all(), [
+            'ids' => 'required|array|min:1',
+            'ids.*' => 'integer|exists:journals,id',
+            'catatan_approval' => 'required|string',
+        ]);
+
+        if ($validator->fails()) {
+            return response()->json([
+                'message' => $validator->errors()->first(),
+            ], 422);
+        }
+
+        return $this->processBulkDecision(
+            $request,
+            $request->ids,
+            'rejected',
+            $request->catatan_approval
+        );
+    }
+
+    private function processBulkDecision(Request $request, array $ids, string $status, ?string $note = null)
+    {
+        $uniqueIds = array_values(array_unique(array_map('intval', $ids)));
+
+        $journals = Journal::with('user')
+            ->whereIn('id', $uniqueIds)
+            ->where('status', 'pending')
+            ->get();
+
+        if ($journals->isEmpty()) {
+            return response()->json([
+                'message' => 'Tidak ada jurnal menunggu approval yang dipilih.',
+            ], 422);
+        }
+
+        foreach ($journals as $journal) {
+            $this->authorizeApprover($request, $journal);
+        }
+
+        $updated = DB::transaction(function () use ($journals, $request, $status, $note) {
+            $payload = [
+                'status' => $status,
+                'approved_by' => $request->user()->id,
+                'approved_at' => now(),
+            ];
+
+            if ($status === 'rejected') {
+                $payload['catatan_approval'] = $note;
+            }
+
+            return $journals->map(function (Journal $journal) use ($payload) {
+                $journal->update($payload);
+                return $journal->fresh();
+            });
+        });
+
+        $count = $updated->count();
+
+        return response()->json([
+            'message' => $status === 'approved'
+                ? "{$count} jurnal berhasil disetujui."
+                : "{$count} jurnal berhasil ditolak.",
+            'processed_count' => $count,
+            'data' => $updated->values(),
         ]);
     }
 

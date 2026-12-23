@@ -674,6 +674,16 @@ Route::middleware(['auth', 'json'])->group(function () {
             'datesTaken'
         ]);
 
+        Route::post('bulk-approve', [
+            JournalController::class,
+            'bulkApprove'
+        ]);
+
+        Route::post('bulk-reject', [
+            JournalController::class,
+            'bulkReject'
+        ]);
+
         Route::put('{journal}', [
             JournalController::class,
             'update'
@@ -724,6 +734,11 @@ Route::middleware(['auth', 'json'])->group(function () {
             Route::get('', [
                 LeaveRequestController::class,
                 'adminIndex'
+            ]);
+
+            Route::patch('bulk-status', [
+                LeaveRequestController::class,
+                'bulkUpdateStatus'
             ]);
 
             Route::patch('{leaveRequest}/status', [

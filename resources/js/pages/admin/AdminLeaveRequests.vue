@@ -7,7 +7,16 @@
                         <h2 class="fw-bold mb-1">Kelola Izin</h2>
                         <div class="text-gray-500 fs-7">{{ pendingCount }} pengajuan menunggu persetujuan</div>
                     </div>
-                    <div class="card-toolbar d-flex gap-3">
+                    <div class="card-toolbar d-flex flex-wrap gap-3 align-items-center">
+                        <button
+                            type="button"
+                            class="btn btn-sm"
+                            :class="selectionMode ? 'btn-light-danger' : 'btn-light-primary'"
+                            :disabled="!pendingIds.length || bulkUpdating"
+                            @click="toggleSelectionMode"
+                        >
+                            {{ selectionMode ? 'Batal Pilih' : 'Pilih Banyak' }}
+                        </button>
                         <select class="form-select form-select-sm w-150px" v-model="period">
                             <option value="month">Bulanan</option>
                             <option value="week">Mingguan</option>
@@ -38,9 +47,60 @@
                     </div>
 
                     <div v-else class="table-responsive">
+                        <div
+                            v-if="selectionMode"
+                            class="d-flex flex-wrap align-items-center justify-content-between gap-3 p-3 mb-4 rounded bg-light-primary"
+                        >
+                            <div class="d-flex align-items-center gap-3">
+                                <label class="form-check form-check-sm form-check-custom form-check-solid mb-0 cursor-pointer">
+                                    <input
+                                        type="checkbox"
+                                        class="form-check-input"
+                                        :checked="isAllSelected"
+                                        :disabled="!pendingIds.length || bulkUpdating"
+                                        @change="toggleSelectAll"
+                                    />
+                                    <span class="form-check-label fw-semibold text-gray-800">
+                                        Pilih Semua ({{ pendingIds.length }})
+                                    </span>
+                                </label>
+                                <span class="text-muted fs-7">{{ selectedCount }} dipilih</span>
+                            </div>
+                            <div class="d-flex gap-2">
+                                <button
+                                    type="button"
+                                    class="btn btn-sm btn-success"
+                                    :disabled="selectedCount === 0 || bulkUpdating"
+                                    @click="bulkReview('approved')"
+                                >
+                                    <span v-if="bulkUpdating" class="spinner-border spinner-border-sm me-2"></span>
+                                    Setujui Terpilih ({{ selectedCount }})
+                                </button>
+                                <button
+                                    type="button"
+                                    class="btn btn-sm btn-danger"
+                                    :disabled="selectedCount === 0 || bulkUpdating"
+                                    @click="bulkReview('rejected')"
+                                >
+                                    <span v-if="bulkUpdating" class="spinner-border spinner-border-sm me-2"></span>
+                                    Tolak Terpilih ({{ selectedCount }})
+                                </button>
+                            </div>
+                        </div>
+
                         <table class="table table-row-bordered align-middle">
                             <thead>
                                 <tr class="text-muted fw-bold fs-7 text-uppercase">
+                                    <th v-if="selectionMode" style="width: 42px">
+                                        <input
+                                            type="checkbox"
+                                            class="form-check-input"
+                                            :checked="isAllSelected"
+                                            :disabled="!pendingIds.length || bulkUpdating"
+                                            aria-label="Pilih semua pengajuan izin"
+                                            @change="toggleSelectAll"
+                                        />
+                                    </th>
                                     <th>Intern</th>
                                     <th>Tanggal</th>
                                     <th>Alasan</th>
@@ -52,6 +112,18 @@
                             </thead>
                             <tbody>
                                 <tr v-for="lr in filteredLeaveRequests" :key="lr.id">
+                                    <td v-if="selectionMode">
+                                        <input
+                                            v-if="lr.status === 'pending'"
+                                            type="checkbox"
+                                            class="form-check-input"
+                                            :checked="isSelected(lr.id)"
+                                            :disabled="bulkUpdating"
+                                            :aria-label="`Pilih izin ${lr.user?.name ?? lr.id}`"
+                                            @change="toggleItem(lr.id)"
+                                        />
+                                        <span v-else class="text-muted fs-8">-</span>
+                                    </td>
                                     <td>
                                         <div class="fw-semibold">{{ lr.user?.name ?? '-' }}</div>
                                         <div class="text-muted fs-8">{{ lr.user?.email ?? '' }}</div>
@@ -140,6 +212,7 @@ import { ref, computed, onMounted } from 'vue'
 import axios from '@/libs/axios'
 import { toast } from 'vue3-toastify'
 import { BACKEND_URL } from '@/libs/env'
+import { useBulkSelection } from '@/composables/useBulkSelection'
 
 interface LeaveRequest {
     id: number
@@ -154,6 +227,7 @@ interface LeaveRequest {
 const leaveRequests = ref<LeaveRequest[]>([])
 const loading = ref(false)
 const updatingId = ref<number | null>(null)
+const bulkUpdating = ref(false)
 const filterStatus = ref('')
 const previewImageUrl = ref<string | null>(null)
 const period = ref<'week' | 'month'>('month')
@@ -199,6 +273,24 @@ const filteredLeaveRequests = computed(() => {
 const pendingCount = computed(
     () => filteredLeaveRequests.value.filter((lr) => lr.status === 'pending').length
 )
+
+const pendingIds = computed(() =>
+    filteredLeaveRequests.value
+        .filter((lr) => lr.status === 'pending')
+        .map((lr) => lr.id)
+)
+
+const {
+    selectionMode,
+    selectedIds,
+    selectedCount,
+    isAllSelected,
+    isSelected,
+    toggleItem,
+    toggleSelectAll,
+    toggleSelectionMode,
+    exitSelectionMode,
+} = useBulkSelection(pendingIds)
 
 function attachmentUrl(path: string) {
     return `${BACKEND_URL}/storage/${path}`
@@ -263,6 +355,32 @@ function review(lr: LeaveRequest, status: 'approved' | 'rejected') {
         })
         .finally(() => {
             updatingId.value = null
+        })
+}
+
+function bulkReview(status: 'approved' | 'rejected') {
+    if (!selectedIds.value.length || bulkUpdating.value) return
+    bulkUpdating.value = true
+    axios
+        .patch('/admin/leave-requests/bulk-status', {
+            ids: selectedIds.value,
+            status,
+        })
+        .then(({ data }) => {
+            const updatedMap = new Map<number, LeaveRequest>(
+                (data.data ?? []).map((item: LeaveRequest) => [item.id, item])
+            )
+            leaveRequests.value = leaveRequests.value.map((lr) =>
+                updatedMap.has(lr.id) ? { ...lr, status: updatedMap.get(lr.id)!.status } : lr
+            )
+            toast.success(data.message)
+            exitSelectionMode()
+        })
+        .catch((err: any) => {
+            toast.error(err.response?.data?.message ?? 'Gagal memproses pengajuan izin terpilih')
+        })
+        .finally(() => {
+            bulkUpdating.value = false
         })
 }
 
