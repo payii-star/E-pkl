@@ -52,6 +52,7 @@ class LandingTestimonialController extends Controller
             'position'  => 'nullable|string|max:255',
             'message'   => 'required|string',
             'placement' => 'required|in:beranda,services',
+            'rating'    => 'nullable|integer|min:1|max:5',
             'order'     => 'nullable|integer',
             'is_active' => 'nullable|boolean',
             'photo'     => 'nullable|image|mimes:jpeg,png,jpg,webp|max:2048',
@@ -65,6 +66,7 @@ class LandingTestimonialController extends Controller
         }
 
         $data = $validator->safe()->except('photo');
+        $data['rating'] = $data['rating'] ?? 5;
         $data['order'] = $data['order'] ?? ((int) (LandingTestimonial::max('order') ?? 0) + 1);
         $data['is_active'] = $request->boolean('is_active', true);
 
@@ -88,6 +90,7 @@ class LandingTestimonialController extends Controller
             'position'  => 'nullable|string|max:255',
             'message'   => 'required|string',
             'placement' => 'required|in:beranda,services',
+            'rating'    => 'nullable|integer|min:1|max:5',
             'order'     => 'nullable|integer',
             'is_active' => 'nullable|boolean',
             'photo'     => 'nullable|image|mimes:jpeg,png,jpg,webp|max:2048',
@@ -102,6 +105,7 @@ class LandingTestimonialController extends Controller
 
         $data = $validator->safe()->except('photo');
         $data['is_active'] = $request->boolean('is_active', $testimonial->is_active);
+        $data['rating'] = $data['rating'] ?? $testimonial->rating ?? 5;
 
         if ($request->hasFile('photo')) {
             if ($testimonial->photo) {
@@ -143,8 +147,11 @@ class LandingTestimonialController extends Controller
             'photo'     => $testimonial->photo,
             'message'   => $testimonial->message,
             'placement' => $testimonial->placement,
+            'rating'    => (int) ($testimonial->rating ?? 5),
             'order'     => $testimonial->order,
             'is_active' => $testimonial->is_active,
         ];
     }
+
+    
 }

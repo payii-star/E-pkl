@@ -41,6 +41,70 @@ const formSchema = Yup.object().shape({
         .required("Urutan harus diisi"),
 });
 
+/*
+ * Titik ribuan otomatis saat mengetik:
+ *   9000000   -> 9.000.000
+ *   Rp 500000 -> Rp 500.000
+ *
+ * Yang tidak diubah: angka < 1000 ("10+"), desimal ("4.5x", "1,5 Jt"),
+ * pola lain ("24/7"), dan angka 4 digit 1900-2100 yang dianggap tahun
+ * ("2015"). Untuk 2 ribu sebagai jumlah, ketik "2.000".
+ */
+function formatStatisticInput(next: string, prev: string): string {
+    const deleting = next.length < prev.length;
+
+    return next.replace(/\d[\d.]*/g, (token) => {
+        const m = token.match(/^(\d[\d.]*?)(\.*)$/);
+        if (!m) return token;
+
+        const core = m[1];
+        const tail = m[2];
+        const parts = core.split(".");
+        const hasDots = parts.length > 1;
+        let digits = core;
+
+        if (hasDots) {
+            const rest = parts.slice(1);
+
+            // mengetik: setiap kelompok setelah titik berisi >= 3 digit
+            const insertCase = rest.every((p) => p.length >= 3);
+
+            // menghapus (backspace) dari angka yang sudah bertitik
+            const deleteCase =
+                deleting &&
+                rest.slice(0, -1).every((p) => p.length === 3) &&
+                rest[rest.length - 1].length === 2;
+
+            if (!insertCase && !deleteCase) return token;
+
+            digits = parts.join("");
+        } else if (digits.length < 4) {
+            return token;
+        }
+
+        if (digits.startsWith("0")) return token;
+
+        const n = Number(digits);
+        if (!hasDots && digits.length === 4 && n >= 1900 && n <= 2100) {
+            return token; // tahun
+        }
+
+        return digits.replace(/\B(?=(\d{3})+(?!\d))/g, ".") + tail;
+    });
+}
+
+watch(
+    () => statistic.value.statistic,
+    (next, prev) => {
+        const current = String(next ?? "");
+        const formatted = formatStatisticInput(current, String(prev ?? ""));
+
+        if (formatted !== current) {
+            statistic.value.statistic = formatted;
+        }
+    }
+);
+
 function fillFromSelected() {
     if (!props.selected) return;
 
@@ -207,8 +271,14 @@ watch(
                             name="statistic"
                             autocomplete="off"
                             v-model="statistic.statistic"
-                            placeholder="cth: 10+"
+                            placeholder="cth: 10+ atau 9000000"
                         />
+
+                        <div class="form-text">
+                            Angka 1000 ke atas otomatis diberi titik
+                            (9000000 menjadi 9.000.000). Tahun seperti
+                            2015 tidak diubah.
+                        </div>
 
                         <div
                             class="fv-plugins-message-container"

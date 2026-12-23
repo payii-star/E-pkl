@@ -549,6 +549,7 @@ function goToDashboard() {
 <style scoped>
 .signup {
     width: 100%;
+    color: #14213d;
 }
 
 .signup__header {
@@ -557,11 +558,12 @@ function goToDashboard() {
 
 .signup__header h2 {
     margin-bottom: 6px;
+    color: #14213d;
 }
 
 .signup__header p {
     margin-bottom: 0;
-    color: #8b96a7;
+    color: #6b7280;
 }
 
 .auth-form {
@@ -577,6 +579,12 @@ function goToDashboard() {
     margin-bottom: 8px;
     font-size: 14px;
     font-weight: 600;
+    color: #14213d;
+}
+
+.auth-field__label .text-muted {
+    color: #6b7280 !important;
+    font-weight: 500;
 }
 
 .auth-field__wrap {
@@ -591,7 +599,7 @@ function goToDashboard() {
     top: 50%;
     transform: translateY(-50%);
     z-index: 2;
-    color: #9caed0;
+    color: #93a5c9;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -600,14 +608,26 @@ function goToDashboard() {
 .auth-field__input {
     width: 100%;
     min-height: 52px;
-    border: 1px solid #dce5f5;
+    border: 1px solid #dce5f5 !important;
     border-radius: 10px;
     outline: none;
-    background: #fff;
-    color: #24324a;
+    background: #fff !important;
+    color: #14213d !important;
     transition:
         border-color 0.2s ease,
         box-shadow 0.2s ease;
+}
+
+.auth-field__input::placeholder {
+    color: #93a5c9;
+}
+
+.auth-field__input:-webkit-autofill,
+.auth-field__input:-webkit-autofill:hover,
+.auth-field__input:-webkit-autofill:focus {
+    -webkit-text-fill-color: #14213d;
+    -webkit-box-shadow: 0 0 0px 1000px #ffffff inset !important;
+    transition: background-color 9999s ease-in-out 0s;
 }
 
 .auth-field__input--icon {
@@ -633,7 +653,7 @@ function goToDashboard() {
     transform: translateY(-50%);
     border: 0;
     background: transparent;
-    color: #8d96a7;
+    color: #6b7280;
     padding: 4px;
     cursor: pointer;
 }
@@ -706,6 +726,7 @@ function goToDashboard() {
     min-height: 42px;
     font-size: 14px;
     margin-top: 14px;
+    color: #14213d;
 }
 
 .signup__dot {
@@ -757,7 +778,7 @@ function goToDashboard() {
 .form-text {
     margin-top: 5px;
     font-size: 12px;
-    color: #8b96a7;
+    color: #6b7280;
 }
 
 @media (max-width: 576px) {

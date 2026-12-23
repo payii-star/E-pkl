@@ -138,7 +138,7 @@ class UserController extends Controller
         $validatedData = $request->validate([
             'name' => 'required|string|max:255',
             'phone' => ['nullable', 'string', 'max:20', Rule::unique('users')->ignore($user->id)],
-            'nim_nis' => ['required', 'string', 'max:100'],
+            'nim_nis' => ['required', 'string', 'max:100', Rule::unique('users', 'nim_nis')->ignore($user->id)],
             'asal_instansi' => ['required', 'string', 'max:255'],
             'asal_instansi_address' => ['sometimes', 'nullable', 'string', 'max:500'],
             'asal_instansi_latitude' => ['sometimes', 'nullable', 'numeric', 'between:-90,90'],
@@ -146,6 +146,8 @@ class UserController extends Controller
             'asal_instansi_place_id' => ['sometimes', 'nullable', 'string', 'max:255'],
             'photo' => 'nullable|image|mimes:jpeg,png,jpg|max:2048', // Foto tidak wajib
             'remove_photo' => 'nullable|boolean',
+        ], [
+            'nim_nis.unique' => 'NIS sudah digunakan oleh akun lain.',
         ]);
 
         // 3. Handle foto: bisa upload baru, atau hapus (tidak bisa dua-duanya sekaligus)

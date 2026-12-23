@@ -20,6 +20,7 @@ const testimonial = ref<Testimonial>({
     position: "",
     message: "",
     placement: "services",
+    rating: 5,
 } as Testimonial);
 
 const fileTypes = ref([
@@ -31,6 +32,12 @@ const fileTypes = ref([
 const photo = ref<any[]>([]);
 
 const formRef = ref();
+
+const hoverRating = ref(0);
+
+function setRating(n: number) {
+    testimonial.value.rating = n;
+}
 
 const formSchema = Yup.object().shape({
     name: Yup.string().required(
@@ -52,6 +59,7 @@ function resetForm() {
         position: "",
         message: "",
         placement: "services",
+        rating: 5,
     } as Testimonial;
 
     photo.value = [];
@@ -91,8 +99,10 @@ function getEdit() {
                 data.testimonial ??
                 data;
 
-            testimonial.value =
-                testimonialData;
+            testimonial.value = {
+                ...testimonialData,
+                rating: Number(testimonialData.rating) || 5,
+            };
 
             photo.value =
                 testimonialData.photo
@@ -123,9 +133,10 @@ function submit(values: any) {
     formData.append("name", values.name ?? "");
     formData.append("position", values.position ?? "");
     formData.append("message", values.message ?? "");
+    formData.append("rating", String(testimonial.value.rating ?? 5));
 
     /*
-     * Field "Tampilkan di" sudah dihapus dari form —
+     * Field "Tampilkan di" sudah dihapus dari form -
      * testimonial yang ditambah/diedit lewat sini selalu
      * ditampilkan di halaman Layanan.
      */
@@ -372,6 +383,47 @@ watch(
                     </div>
                 </div>
 
+                <!-- RATING -->
+                <div class="col-md-6">
+                    <div class="fv-row mb-7">
+                        <label class="form-label fw-bold fs-6">
+                            Rating Bintang
+                        </label>
+
+                        <div
+                            class="d-flex align-items-center gap-1"
+                            @mouseleave="hoverRating = 0"
+                        >
+                            <button
+                                v-for="n in 5"
+                                :key="n"
+                                type="button"
+                                class="btn btn-icon btn-sm p-0 border-0 bg-transparent"
+                                :aria-label="`${n} bintang`"
+                                @mouseenter="hoverRating = n"
+                                @click="setRating(n)"
+                            >
+                                <i
+                                    class="la la-star fs-1"
+                                    :style="{
+                                        color:
+                                            n <= (hoverRating || testimonial.rating || 5)
+                                                ? '#fbbf24'
+                                                : '#d1d5db',
+                                    }"
+                                ></i>
+                            </button>
+
+                            <span class="ms-3 text-muted fs-7">
+                                {{ testimonial.rating || 5 }} dari 5
+                            </span>
+                        </div>
+                        <div class="form-text text-muted fs-7 mt-1">
+                            Klik bintang untuk mengatur rating yang tampil di landing.
+                        </div>
+                    </div>
+                </div>
+
                 <!-- FOTO -->
                 <div class="col-md-6">
                     <div class="fv-row mb-7">
@@ -392,9 +444,9 @@ watch(
                             "
                         >
                         </file-upload>
-			<div class="form-text text-muted fs-7 mt-1">
-    				Format yang didukung: JPG, JPEG, PNG, WEBP. Ukuran maksimal 2MB.
-			</div>
+                        <div class="form-text text-muted fs-7 mt-1">
+                                Format yang didukung: JPG, JPEG, PNG, WEBP. Ukuran maksimal 2MB.
+                        </div>
                         <div
                             class="fv-plugins-message-container"
                         >
