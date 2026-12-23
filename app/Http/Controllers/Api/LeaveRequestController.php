@@ -5,18 +5,21 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\Attendance;
 use App\Models\LeaveRequest;
+use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Validator;
-use Illuminate\Validation\Rule;
 
 class LeaveRequestController extends Controller
 {
+    private const MAX_ATTEMPTS_PER_DATE = 2;
+
     // GET /leave-requests -> daftar izin milik user yang sedang login
     public function index(Request $request)
     {
         $leaveRequests = LeaveRequest::where('user_id', $request->user()->id)
             ->latest('date')
+            ->latest('id')
             ->get();
 
         return response()->json(['data' => $leaveRequests]);
@@ -31,9 +34,6 @@ class LeaveRequestController extends Controller
             'date' => [
                 'required',
                 'date',
-                // Cegah spam: 1 user cuma boleh punya 1 pengajuan izin untuk tanggal yang sama
-                Rule::unique('leave_requests', 'date')
-                    ->where(fn ($query) => $query->where('user_id', $userId)),
             ],
             'reason_type' => 'required|in:tanpa_keterangan,sakit,acara_keluarga',
             'note' => 'nullable|string|max:1000',
@@ -45,14 +45,19 @@ class LeaveRequestController extends Controller
                 'max:2048',
                 $request->reason_type === 'sakit' ? 'required' : 'nullable',
             ],
-        ], [
-            'date.unique' => 'Kamu sudah pernah mengajukan izin untuk tanggal ini',
         ]);
 
         if ($validator->fails()) {
             return response()->json([
                 'message' => $validator->errors()->first(),
                 'errors' => $validator->errors(),
+            ], 422);
+        }
+
+        if ($eligibilityError = $this->checkDateEligibility($userId, $request->date)) {
+            return response()->json([
+                'message' => $eligibilityError,
+                'errors' => ['date' => [$eligibilityError]],
             ], 422);
         }
 
@@ -96,10 +101,6 @@ class LeaveRequestController extends Controller
             'date' => [
                 'required',
                 'date',
-                // Cegah spam, tapi abaikan record ini sendiri saat cek duplikat
-                Rule::unique('leave_requests', 'date')
-                    ->where(fn ($query) => $query->where('user_id', $userId))
-                    ->ignore($leaveRequest->id),
             ],
             'reason_type' => 'required|in:tanpa_keterangan,sakit,acara_keluarga',
             'note' => 'nullable|string|max:1000',
@@ -111,14 +112,19 @@ class LeaveRequestController extends Controller
                 // Wajib upload ulang HANYA kalau alasan "sakit" dan belum ada lampiran sama sekali
                 ($request->reason_type === 'sakit' && !$leaveRequest->attachment) ? 'required' : 'nullable',
             ],
-        ], [
-            'date.unique' => 'Kamu sudah pernah mengajukan izin untuk tanggal ini',
         ]);
 
         if ($validator->fails()) {
             return response()->json([
                 'message' => $validator->errors()->first(),
                 'errors' => $validator->errors(),
+            ], 422);
+        }
+
+        if ($eligibilityError = $this->checkDateEligibility($userId, $request->date, $leaveRequest->id)) {
+            return response()->json([
+                'message' => $eligibilityError,
+                'errors' => ['date' => [$eligibilityError]],
             ], 422);
         }
 
@@ -153,6 +159,7 @@ class LeaveRequestController extends Controller
         $leaveRequests = LeaveRequest::with('user:id,name,email')
             ->when($request->status, fn($q, $status) => $q->where('status', $status))
             ->latest('date')
+            ->latest('id')
             ->get();
 
         return response()->json(['data' => $leaveRequests]);
@@ -198,5 +205,34 @@ class LeaveRequestController extends Controller
             'data' => $leaveRequest->load('user:id,name,email', 'reviewer:id,name'),
             'message' => $request->status === 'approved' ? 'Izin disetujui' : 'Izin ditolak',
         ]);
+    }
+
+    /**
+     * Pastikan user maksimal mengajukan 2x pada tanggal yang sama (hanya boleh
+     * mengajukan ulang jika pengajuan pertama berstatus rejected).
+     */
+    private function checkDateEligibility(int $userId, string $date, ?int $ignoreId = null): ?string
+    {
+        $normalizedDate = Carbon::parse($date)->toDateString();
+
+        $existing = LeaveRequest::query()
+            ->where('user_id', $userId)
+            ->whereDate('date', $normalizedDate)
+            ->when($ignoreId !== null, fn ($query) => $query->where('id', '!=', $ignoreId))
+            ->get(['id', 'status']);
+
+        if ($existing->contains('status', 'pending')) {
+            return 'Kamu masih memiliki pengajuan izin yang menunggu persetujuan untuk tanggal ini.';
+        }
+
+        if ($existing->contains('status', 'approved')) {
+            return 'Pengajuan izin untuk tanggal ini sudah disetujui.';
+        }
+
+        if ($existing->where('status', 'rejected')->count() >= self::MAX_ATTEMPTS_PER_DATE) {
+            return 'Kamu sudah mengajukan izin 2 kali dan keduanya ditolak pada tanggal ini, sehingga tidak dapat mengajukan izin lagi.';
+        }
+
+        return null;
     }
 }

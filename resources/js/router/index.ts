@@ -494,7 +494,7 @@ router.beforeEach(async (to, from, next) => {
             ) {
                 return next({ name: "404" });
             }
-
+       
             if (to.meta.checkDetail == false) {
                 return next();
             }

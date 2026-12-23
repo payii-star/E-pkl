@@ -23,7 +23,16 @@
                             <div class="col-md-6">
                                 <label class="form-label fw-bold fs-7">Tanggal Tidak Masuk</label>
                                 <input type="date" class="form-control form-control-solid" v-model="form.date" />
-                                <div class="text-muted fs-8 mt-1">Maksimal 1 pengajuan izin per tanggal</div>
+                                <div class="text-muted fs-8 mt-1">
+                                    Maksimal 2 pengajuan per tanggal apabila pengajuan pertama ditolak
+                                </div>
+                                <div
+                                    v-if="dateEligibilityHint"
+                                    class="fs-8 mt-1 fw-semibold"
+                                    :class="dateEligibilityHint.type === 'error' ? 'text-danger' : 'text-warning'"
+                                >
+                                    {{ dateEligibilityHint.message }}
+                                </div>
                             </div>
                             <div class="col-md-6">
                                 <label class="form-label fw-bold fs-7">Alasan</label>
@@ -154,6 +163,13 @@
                                         >
                                             Edit
                                         </button>
+                                        <button
+                                            v-else-if="canReapply(lr)"
+                                            class="btn btn-sm btn-light-warning"
+                                            @click="openReapply(lr)"
+                                        >
+                                            Ajukan Ulang
+                                        </button>
                                         <span v-else class="text-muted fs-8">-</span>
                                     </td>
                                 </tr>
@@ -179,7 +195,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import axios from '@/libs/axios'
 import { toast } from 'vue3-toastify'
 import { BACKEND_URL } from '@/libs/env'
@@ -301,6 +317,65 @@ function openEdit(lr: LeaveRequest) {
     showForm.value = true
 }
 
+function requestsOnDate(dateStr: string) {
+    const target = dateInputValue(dateStr)
+    if (!target) return []
+    return leaveRequests.value.filter((item) => dateInputValue(item.date) === target)
+}
+
+function canReapply(lr: LeaveRequest) {
+    if (lr.status !== 'rejected') return false
+    const sameDate = requestsOnDate(lr.date)
+    const hasActiveOrApproved = sameDate.some((item) => item.status === 'pending' || item.status === 'approved')
+    const rejectedCount = sameDate.filter((item) => item.status === 'rejected').length
+    return !hasActiveOrApproved && rejectedCount === 1
+}
+
+function openReapply(lr: LeaveRequest) {
+    resetForm()
+    form.value.date = dateInputValue(lr.date)
+    showForm.value = true
+}
+
+const dateEligibilityHint = computed(() => {
+    if (!form.value.date) return null
+
+    const sameDate = requestsOnDate(form.value.date).filter((item) =>
+        isEditing.value ? item.id !== editingId.value : true
+    )
+
+    if (sameDate.some((item) => item.status === 'pending')) {
+        return {
+            type: 'error',
+            message: 'Masih ada pengajuan izin yang menunggu persetujuan pada tanggal ini.',
+        }
+    }
+
+    if (sameDate.some((item) => item.status === 'approved')) {
+        return {
+            type: 'error',
+            message: 'Pengajuan izin untuk tanggal ini sudah disetujui.',
+        }
+    }
+
+    const rejectedCount = sameDate.filter((item) => item.status === 'rejected').length
+    if (rejectedCount >= 2) {
+        return {
+            type: 'error',
+            message: 'Pengajuan izin untuk tanggal ini sudah ditolak 2 kali dan tidak bisa diajukan lagi.',
+        }
+    }
+
+    if (rejectedCount === 1 && !isEditing.value) {
+        return {
+            type: 'warning',
+            message: 'Pengajuan ke-2 untuk tanggal ini (kesempatan terakhir setelah penolakan pertama).',
+        }
+    }
+
+    return null
+})
+
 function fetchLeaveRequests() {
     loading.value = true
     axios
@@ -321,6 +396,11 @@ function submit() {
 
     if (!form.value.date || !form.value.reason_type) {
         formMsg.value = 'Tanggal dan alasan wajib diisi'
+        return
+    }
+
+    if (dateEligibilityHint.value?.type === 'error') {
+        formMsg.value = dateEligibilityHint.value.message
         return
     }
 
